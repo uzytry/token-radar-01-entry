@@ -1,5 +1,9 @@
-// Token Radar (radar-2): a program that turns the sealed protocol snapshot into a ranked board and
-// the dashboard that shows it. Node 22, standard library only, no network.
+// Token Radar v6 (radar-2 model, quantified board): a program that turns the sealed protocol
+// snapshot into a ranked board and the dashboard that shows it. Node 22, standard library only,
+// no network. The board keeps the proven selection (watchlist floor plus early finds by TVL) and
+// the radar-2 implied-value function; v6 adds the quantified layer around it — per-row thesis,
+// category rank, TVL percentile, honest flags, nine-step farm plans with budget totals, category
+// and chain aggregates, movers, and a method view with a worked example and sensitivity table.
 //
 //   input   /input/snapshot.json, $MAKEFUN_INPUT_DIR, or --input <snapshot.json|directory>
 //   output  /output, or --output <dir>, or MAKEFUN_OUTPUT_DIR
@@ -88,7 +92,11 @@ writeFileSync(
   buildDossier(out, { text_max_bytes: TEXT_MAX_BYTES, screenshots: SCREENSHOT_CAPS, dashboard: DASHBOARD_CAPS }),
 );
 
+const s = radar.stats;
+const usd = (n: number): string => `$${n.toLocaleString('en-US')}`;
 process.stdout.write(
   `token radar: ${snapshot.protocols.length} protocols, ${snapshot.watchlist.length} on the watchlist, ${board.length} rows scored (${radar.early_size} early, ${radar.live_size} live set aside)\n` +
+    `token radar: combined implied ${usd(s.combined_implied_usd)} (median ${usd(s.median_implied_usd)}, top 10 share ${s.top10_share_pct.toFixed(1)}%), ${s.category_count} categories, ${s.chain_count} chains, ${s.growing_rows} growing / ${s.shrinking_rows} shrinking\n` +
+    `token radar: ${s.farm_steps_total} farm steps across the board; farming the top 10 budgets ${usd(s.farm_top10_capital_usd)} capital and about ${usd(Math.round(s.farm_top10_gas_usd))} of gas\n` +
     `token radar: wrote ${join(out, 'board.json')}, ${join(out, 'data.js')}, ${join(out, 'dashboard')} (${dashFiles.length} files), ${join(out, 'screenshots')} (${shots.length} images) and ${join(out, 'dossier.json')}\n`,
 );

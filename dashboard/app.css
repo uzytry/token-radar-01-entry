@@ -1,5 +1,4 @@
-/* Token Radar — a dark radar-scope theme. One palette, one spacing scale, two typefaces.
-   The page is a scope: deep green-black canvas, a phosphor-green signal, amber for caution. */
+/* Token Radar — dark radar-scope theme: green-black canvas, phosphor signal, amber caution. */
 :root {
   --bg: #0a0e0c;
   --bg-soft: #0d1310;
@@ -60,7 +59,6 @@ button { cursor: pointer; }
 
 .shell { max-width: 1360px; margin: 0 auto; padding: var(--s5) var(--s6) var(--s7); }
 
-/* ---- top bar ---- */
 .top { display: flex; align-items: center; justify-content: space-between; gap: var(--s5); padding-bottom: var(--s4); border-bottom: 1px solid var(--line-soft); }
 .brand { display: flex; align-items: center; gap: var(--s3); min-width: 0; }
 .scope {
@@ -86,7 +84,6 @@ button { cursor: pointer; }
 .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--signal); box-shadow: 0 0 6px var(--signal); flex: none; }
 .dot.amber { background: var(--amber); box-shadow: 0 0 6px var(--amber); }
 
-/* ---- hero ---- */
 .hero { display: grid; grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr); gap: var(--s6); padding: var(--s6) 0 var(--s5); align-items: end; }
 .hero .kicker { font-family: var(--font-num); font-size: 12px; letter-spacing: 0.18em; color: var(--signal); text-transform: uppercase; margin-bottom: var(--s3); }
 .hero p { color: var(--muted); max-width: 60ch; margin-top: var(--s3); font-size: 16px; }
@@ -98,7 +95,6 @@ button { cursor: pointer; }
 .stat.accent { border-color: rgba(61, 220, 132, 0.35); background: linear-gradient(160deg, rgba(61, 220, 132, 0.1), var(--panel) 55%); }
 .stat.accent b { color: var(--signal); }
 
-/* ---- controls ---- */
 .controls { display: flex; flex-wrap: wrap; align-items: end; gap: var(--s3); padding: var(--s4) 0; border-top: 1px solid var(--line-soft); }
 .field { display: grid; gap: 5px; }
 .field label { color: var(--muted); font-size: 12px; }
@@ -117,7 +113,6 @@ button { cursor: pointer; }
 .toggle[aria-pressed="true"] { border-color: var(--signal-dim); color: var(--signal); background: rgba(61, 220, 132, 0.08); }
 .count { margin-left: auto; color: var(--muted); font-size: 13px; align-self: center; font-family: var(--font-num); }
 
-/* ---- sandbox ---- */
 .sandbox { margin-bottom: var(--s4); background: var(--panel); border: 1px solid rgba(61, 220, 132, 0.28); border-radius: var(--radius-lg); padding: var(--s4) var(--s5); }
 .sandbox-head { display: flex; align-items: baseline; justify-content: space-between; gap: var(--s4); flex-wrap: wrap; }
 .sandbox-head p { color: var(--muted); font-size: 13px; max-width: 72ch; margin-top: 4px; }
@@ -129,7 +124,6 @@ button { cursor: pointer; }
 .linklike { border: 0; background: none; color: var(--cyan); padding: 0; font-size: 13px; text-decoration: underline; text-underline-offset: 3px; }
 .sandbox-note { margin-top: var(--s3); font-size: 13px; color: var(--amber); }
 
-/* ---- table ---- */
 .panel { background: var(--panel); border: 1px solid var(--line-soft); border-radius: var(--radius-lg); overflow: hidden; }
 .table-wrap { overflow-x: auto; }
 table { width: 100%; border-collapse: collapse; font-size: 14px; }
@@ -165,7 +159,6 @@ tbody tr:last-child td { border-bottom: 0; }
 .button { min-height: 38px; padding: 0 var(--s4); border: 1px solid var(--line); border-radius: var(--radius); background: var(--panel-2); color: var(--ink); font-weight: 500; }
 .button.primary { background: var(--signal); border-color: var(--signal); color: #06130b; font-weight: 650; }
 
-/* ---- model panel ---- */
 .model { margin-top: var(--s4); padding: var(--s5); display: grid; gap: var(--s4); }
 .model-head { display: flex; align-items: baseline; justify-content: space-between; gap: var(--s4); flex-wrap: wrap; }
 .model p { color: var(--muted); max-width: 78ch; }
@@ -178,7 +171,6 @@ tbody tr:last-child td { border-bottom: 0; }
 .factor span { color: var(--muted); font-size: 12px; line-height: 1.5; display: block; }
 .factor .val { font-family: var(--font-num); color: var(--signal); font-size: 12px; }
 
-/* ---- detail drawer ---- */
 .detail {
   position: fixed; top: 0; right: 0; bottom: 0; width: min(560px, 94vw); z-index: 20; margin: 0 0 0 auto;
   background: var(--panel); border: 0; border-left: 1px solid var(--line); color: var(--ink);
@@ -222,7 +214,6 @@ tbody tr:last-child td { border-bottom: 0; }
 .chip b { color: var(--ink); font-weight: 600; }
 .note { color: var(--muted); font-size: 13px; margin-top: var(--s3); }
 
-/* ---- footer ---- */
 .foot { margin-top: var(--s6); padding-top: var(--s4); border-top: 1px solid var(--line-soft); color: var(--faint); font-size: 12.5px; line-height: 1.7; max-width: 78ch; }
 .foot b { color: var(--muted); font-weight: 600; }
 
@@ -242,3 +233,12 @@ tbody tr:last-child td { border-bottom: 0; }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { transition-duration: 0.01ms !important; animation-duration: 0.01ms !important; }
 }
+
+.stack { display: grid; gap: var(--s4); }
+.view-note { color: var(--muted); font-size: 14px; max-width: 86ch; }
+.thesis { margin-top: var(--s4); color: var(--ink); font-size: 14px; line-height: 1.6; border-left: 2px solid var(--signal); padding-left: var(--s3); }
+.flags { margin-top: var(--s3); }
+.chip.flag { color: var(--amber); border-color: rgba(242, 182, 79, 0.35); }
+.farm-totals { margin-bottom: var(--s4); }
+.hero { grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); }
+.stat b { font-size: 20px; }

@@ -140,6 +140,21 @@ export interface RadarRow {
   breadth_multiplier: number;
   watchlist: boolean;
   farm_steps: string[];
+  /** This row's share of the board's combined implied value, in per cent. */
+  share_pct: number;
+  /** Implied value as a multiple of TVL: what the model pays for momentum, age and breadth. */
+  implied_per_tvl: number;
+  /** Rank inside its own category on this board, and how many board rows share the category. */
+  category_rank: number;
+  category_size: number;
+  /** TVL percentile across the whole snapshot universe (0..100). */
+  tvl_percentile: number;
+  /** One data-derived sentence: why this row sits where it sits. */
+  thesis: string;
+  /** Honest flags read off the record: shrinking, young, single-chain, unknown age, unreported growth. */
+  flags: string[];
+  /** The farm plan's totals: capital, estimated gas over the hold, hold length, weekly actions. */
+  farm: { capital_usd: number; gas_budget_usd: number; hold_days: number; weekly_actions: number; steps: number };
 }
 
 /** A live-token protocol: it already trades, so the board shows the market's own value, not a model's. */
@@ -152,9 +167,59 @@ export interface LiveRow {
   mcap_usd: number | null;
   change_7d: number | null;
   symbol: string | null;
+  /** Market cap over TVL: the multiple the market actually pays, beside the model's 0.25 base. */
+  mcap_per_tvl: number | null;
 }
 
-/** Everything the dashboard needs: the board, the live set, and the model it runs. */
+/** One category's aggregate on the board. */
+export interface CategoryStat {
+  category: string;
+  rows: number;
+  watchlist_rows: number;
+  combined_implied_usd: number;
+  median_implied_usd: number;
+  combined_tvl_usd: number;
+  share_pct: number;
+  top_slug: string;
+  top_name: string;
+  top_implied_usd: number;
+}
+
+/** One chain's footprint on the board. */
+export interface ChainStat {
+  chain: string;
+  rows: number;
+  combined_implied_usd: number;
+}
+
+/** The board's own quantified summary: every number the dashboard's stat tiles show. */
+export interface RadarStats {
+  universe_size: number;
+  combined_implied_usd: number;
+  combined_tvl_usd: number;
+  median_implied_usd: number;
+  mean_implied_usd: number;
+  top10_share_pct: number;
+  top40_share_pct: number;
+  watchlist_combined_usd: number;
+  early_combined_usd: number;
+  category_count: number;
+  chain_count: number;
+  growing_rows: number;
+  shrinking_rows: number;
+  unreported_growth_rows: number;
+  median_age_days: number | null;
+  oldest_age_days: number | null;
+  farm_steps_total: number;
+  farm_top10_capital_usd: number;
+  farm_top10_gas_usd: number;
+  live_combined_mcap_usd: number;
+  live_median_mcap_per_tvl: number | null;
+  categories: CategoryStat[];
+  chains: ChainStat[];
+}
+
+/** Everything the dashboard needs: the board, the live set, the model it runs, and its statistics. */
 export interface RadarData {
   as_of: string;
   source: string;
@@ -167,6 +232,7 @@ export interface RadarData {
   live_size: number;
   rows: RadarRow[];
   live: LiveRow[];
+  stats: RadarStats;
 }
 
 /** Why the snapshot is not one this model can score. */
@@ -329,19 +395,36 @@ function holdDaysFor(age: number | null): number {
   return 30;
 }
 
-/** What one transaction costs on a chain, in the words a farmer budgets by. */
-function gasFor(chain: string): { setup: string; weekly: string } {
+/** What one transaction costs on a chain, in the words a farmer budgets by, and in dollars. */
+function gasFor(chain: string): { setup: string; weekly: string; setup_usd: number; weekly_usd: number } {
   const c = chain.toLowerCase();
-  if (c === 'ethereum') return { setup: 'about $6 of gas', weekly: 'about $3 of gas a week' };
-  if (c === 'solana') return { setup: 'about $0.02 of gas', weekly: 'about $0.01 of gas a week' };
-  if (c === 'bitcoin') return { setup: 'about $2 of gas', weekly: 'about $1 of gas a week' };
+  if (c === 'ethereum') return { setup: 'about $6 of gas', weekly: 'about $3 of gas a week', setup_usd: 6, weekly_usd: 3 };
+  if (c === 'solana') return { setup: 'about $0.02 of gas', weekly: 'about $0.01 of gas a week', setup_usd: 0.02, weekly_usd: 0.01 };
+  if (c === 'bitcoin') return { setup: 'about $2 of gas', weekly: 'about $1 of gas a week', setup_usd: 2, weekly_usd: 1 };
   if (['base', 'arbitrum', 'optimism', 'unichain', 'world chain', 'ink', 'blast', 'mode', 'zksync era', 'linea', 'scroll', 'mantle', 'polygon zkevm', 'abstract', 'soneium'].includes(c)) {
-    return { setup: 'about $0.15 of gas', weekly: 'about $0.05 of gas a week' };
+    return { setup: 'about $0.15 of gas', weekly: 'about $0.05 of gas a week', setup_usd: 0.15, weekly_usd: 0.05 };
   }
   if (['binance', 'polygon', 'avalanche', 'fantom', 'gnosis', 'celo', 'moonbeam', 'cronos', 'kava', 'tron'].includes(c)) {
-    return { setup: 'about $0.30 of gas', weekly: 'about $0.10 of gas a week' };
+    return { setup: 'about $0.30 of gas', weekly: 'about $0.10 of gas a week', setup_usd: 0.3, weekly_usd: 0.1 };
   }
-  return { setup: 'about $1 of gas', weekly: 'about $0.30 of gas a week' };
+  return { setup: 'about $1 of gas', weekly: 'about $0.30 of gas a week', setup_usd: 1, weekly_usd: 0.3 };
+}
+
+/** A dollar figure a farmer reads at a glance: $6, $0.30, $1,250. */
+function fmtMoney(n: number): string {
+  if (n >= 100) return `$${Math.round(n).toLocaleString('en-US')}`;
+  if (n >= 1) return `$${n.toFixed(2).replace(/0$/, '')}`;
+  return `$${n.toFixed(2)}`;
+}
+
+/** The farm plan's totals for one protocol, from the same figures its steps quote. */
+export function farmTotals(p: SnapshotProtocol, age: number | null): RadarRow['farm'] {
+  const capital = capitalFor(p);
+  const hold = holdDaysFor(age);
+  const gas = gasFor(chainOf(p));
+  const weeks = Math.ceil(hold / 7);
+  const gasBudget = Math.round((gas.setup_usd * 3 + gas.weekly_usd * weeks) * 100) / 100;
+  return { capital_usd: capital, gas_budget_usd: gasBudget, hold_days: hold, weekly_actions: weeks, steps: 9 };
 }
 
 /** The category's main action, in the words a farmer can follow. */
@@ -395,19 +478,23 @@ function secondActionFor(p: SnapshotProtocol, capital: number): string {
 }
 
 /**
- * A protocol's farm plan: seven steps, each an action with a cost and a time. The plan is derived
- * from the protocol's own record (category, chains, TVL, age), never from a hand-written list of
- * names: the capital follows its TVL, the gas follows its chain, the hold follows its age, and both
- * actions follow its category.
+ * A protocol's farm plan: nine steps, each an action with a cost and a time, and a budget line that
+ * adds them up. The plan is derived from the protocol's own record (category, chains, TVL, age),
+ * never from a hand-written list of names: the capital follows its TVL, the gas follows its chain,
+ * the hold follows its age, and both actions follow its category.
  */
 export function farmSteps(p: SnapshotProtocol, age: number | null): FarmStep[] {
   const chain = chainOf(p);
   const capital = capitalFor(p);
   const hold = holdDaysFor(age);
   const gas = gasFor(chain);
+  const totals = farmTotals(p, age);
+  const weeks = totals.weekly_actions;
+  const tvlText = p.tvl_usd >= 1e9 ? `$${(p.tvl_usd / 1e9).toFixed(2)}B` : p.tvl_usd >= 1e6 ? `$${(p.tvl_usd / 1e6).toFixed(1)}M` : `$${Math.round(p.tvl_usd / 1e3)}K`;
+  const ageText = age === null ? 'an unrecorded listing date' : age >= 365 ? `${(age / 365).toFixed(1)} years tracked with no token` : `${age} days tracked with no token`;
   return [
     {
-      text: `Use a fresh wallet that holds only the funds you plan to farm, and keep its seed phrase offline.`,
+      text: `Use a fresh wallet that holds only the funds you plan to farm, and keep its seed phrase offline. Budget for the whole plan first: $${capital} of capital plus about ${fmtMoney(totals.gas_budget_usd)} of gas on ${chain} over ${hold} days.`,
       cost: `${gas.setup} for the first transaction`,
       time: '5 minutes',
     },
@@ -422,14 +509,24 @@ export function farmSteps(p: SnapshotProtocol, age: number | null): FarmStep[] {
       time: '10 minutes',
     },
     {
-      text: `Make one qualifying action each week — a deposit, a borrow, a swap or a vote — so the wallet never looks idle.`,
-      cost: gas.weekly,
+      text: `Make one qualifying action each week for ${weeks} weeks — a deposit, a borrow, a swap or a vote — so the wallet never looks idle across ${weeks} weekly snapshots.`,
+      cost: `${gas.weekly}, about ${fmtMoney(gas.weekly_usd * weeks)} over the hold`,
       time: '10 minutes a week',
     },
     {
-      text: `Hold the position for at least ${hold} days so the activity lands in more than one snapshot.`,
+      text: `Hold the position for at least ${hold} days. ${p.name} carries ${tvlText} of TVL and ${ageText}, so size the position to stay, not to flip.`,
       cost: `the $${capital} stays in the position`,
       time: `${hold} days`,
+    },
+    {
+      text: `Halfway through the hold, check the position once: confirm the receipt token is still in the wallet, top the gas balance back up to ${fmtMoney(gas.weekly_usd * 4)}, and log the balance.`,
+      cost: gas.setup,
+      time: '10 minutes, once',
+    },
+    {
+      text: `Watch for the launch signal on ${p.name}'s own channels only — a points page, a claim page or a token announcement it publishes itself. Anything else is an impersonator until proven otherwise.`,
+      cost: 'nothing to watch',
+      time: '2 minutes a week',
     },
     {
       text: `Before you withdraw, open ${p.name}'s own points or rewards page and claim only from the link it publishes; never pay anyone to claim for you.`,
@@ -437,7 +534,7 @@ export function farmSteps(p: SnapshotProtocol, age: number | null): FarmStep[] {
       time: '10 minutes',
     },
     {
-      text: `Write the wallet, the dates and every transaction in a farm log, so you can repeat the position or unwind it cleanly.`,
+      text: `Write the wallet, the dates and every transaction in a farm log — ${weeks} weekly actions, about ${fmtMoney(totals.gas_budget_usd)} of gas, $${capital} of capital — so you can repeat the position or unwind it cleanly.`,
       cost: 'nothing but the log',
       time: '5 minutes',
     },
@@ -459,36 +556,161 @@ export function liveRows(snapshot: Snapshot): LiveRow[] {
       mcap_usd: p.mcap_usd,
       change_7d: p.change_7d,
       symbol: p.symbol,
+      mcap_per_tvl: p.mcap_usd !== null && p.tvl_usd > 0 ? Math.round((p.mcap_usd / p.tvl_usd) * 1000) / 1000 : null,
     }));
 }
 
-/** A board row's compact form for data.js, with the farm plan carried whole so the page shows exactly what board.json carries. */
-export function radarRow(row: BoardRow): RadarRow {
-  return {
-    rank: row.rank,
-    slug: row.slug,
-    name: row.name,
-    category: row.category,
-    chains: row.chains,
-    tvl_usd: row.tvl_usd,
-    change_7d: row.change_7d,
-    listed_at: row.listed_at,
-    age_days: row.age_days,
-    implied_value_usd: row.implied_value_usd,
-    base_value_usd: Math.round(row.tvl_usd * row.model.base_multiple),
-    growth_multiplier: row.model.growth_multiplier,
-    maturity_multiplier: row.model.maturity_multiplier,
-    breadth_multiplier: row.model.breadth_multiplier,
-    watchlist: row.watchlist,
-    farm_steps: row.farm_steps,
-  };
+/** The median of a list of numbers, or null when it is empty. */
+function median(values: number[]): number | null {
+  if (values.length === 0) return null;
+  const sorted = values.slice().sort((a, b) => a - b);
+  const mid = Math.floor(sorted.length / 2);
+  return sorted.length % 2 === 1 ? sorted[mid]! : (sorted[mid - 1]! + sorted[mid]!) / 2;
 }
 
-/** Everything the dashboard renders, from the snapshot. */
+/** A protocol's honest flags, read straight off its record. */
+function flagsFor(row: BoardRow): string[] {
+  const flags: string[] = [];
+  if (row.change_7d === null) flags.push('growth unreported');
+  else if (row.change_7d <= -10) flags.push('TVL shrinking fast');
+  else if (row.change_7d < 0) flags.push('TVL shrinking');
+  else if (row.change_7d >= 50) flags.push('growth clamped by the model');
+  if (row.age_days === null) flags.push('listing date unknown');
+  else if (row.age_days < 90) flags.push('young record');
+  else if (row.age_days >= 1095) flags.push('age capped by the model');
+  if (row.chains.length <= 1) flags.push('single chain');
+  if (!row.watchlist) flags.push('below the watchlist floor');
+  return flags;
+}
+
+/** One data-derived sentence on why a row sits where it sits: its strongest and weakest factor. */
+function thesisFor(row: BoardRow, sharePct: number, categoryRank: number, categorySize: number): string {
+  const parts: string[] = [];
+  const tvlText = row.tvl_usd >= 1e9 ? `$${(row.tvl_usd / 1e9).toFixed(2)}B` : row.tvl_usd >= 1e6 ? `$${(row.tvl_usd / 1e6).toFixed(1)}M` : `$${Math.round(row.tvl_usd / 1e3)}K`;
+  parts.push(`${tvlText} of TVL at a 0.25 base`);
+  if (row.change_7d !== null && row.change_7d >= 10) parts.push(`momentum +${row.change_7d.toFixed(1)}% in seven days lifts it x${row.model.growth_multiplier.toFixed(2)}`);
+  else if (row.change_7d !== null && row.change_7d <= -10) parts.push(`a ${row.change_7d.toFixed(1)}% seven-day fall drags it to x${row.model.growth_multiplier.toFixed(2)}`);
+  if (row.age_days !== null && row.age_days >= 730) parts.push(`${(row.age_days / 365).toFixed(1)} years with no token prices the pent-up launch at x${row.model.maturity_multiplier.toFixed(2)}`);
+  else if (row.age_days !== null && row.age_days < 180) parts.push(`only ${row.age_days} days tracked, so maturity holds it to x${row.model.maturity_multiplier.toFixed(2)}`);
+  if (row.chains.length >= 4) parts.push(`${row.chains.length} chains add x${row.model.breadth_multiplier.toFixed(2)} of breadth`);
+  const scope = row.watchlist ? 'watchlist row' : 'early find below the floor';
+  return `Rank ${row.rank} (${scope}, ${sharePct.toFixed(2)}% of the board, #${categoryRank} of ${categorySize} in ${row.category ?? 'Other'}): ${parts.join('; ')}.`;
+}
+
+/** Everything the dashboard renders, from the snapshot: the board, its statistics, and the live set. */
 export function buildRadar(snapshot: Snapshot, model: ModelConstants = MODEL): { board: BoardRow[]; radar: RadarData } {
   const board = buildBoard(snapshot, model);
   const live = liveRows(snapshot);
   const early = board.filter((r) => !r.watchlist).length;
+  const combined = board.reduce((n, r) => n + r.implied_value_usd, 0);
+  const tvlSorted = snapshot.protocols.map((p) => p.tvl_usd).sort((a, b) => a - b);
+  const percentileOf = (tvl: number): number => {
+    let lo = 0;
+    let hi = tvlSorted.length;
+    while (lo < hi) {
+      const mid = Math.floor((lo + hi) / 2);
+      if (tvlSorted[mid]! <= tvl) lo = mid + 1;
+      else hi = mid;
+    }
+    return Math.round((lo / Math.max(1, tvlSorted.length)) * 1000) / 10;
+  };
+  const byCategory = new Map<string, BoardRow[]>();
+  for (const r of board) {
+    const key = r.category ?? 'Other';
+    const list = byCategory.get(key) ?? [];
+    list.push(r);
+    byCategory.set(key, list);
+  }
+  const categoryRankOf = new Map<string, { rank: number; size: number }>();
+  for (const list of byCategory.values()) {
+    list.forEach((r, i) => categoryRankOf.set(r.slug, { rank: i + 1, size: list.length }));
+  }
+  const index = bySlug(snapshot.protocols);
+  const rows: RadarRow[] = board.map((row) => {
+    const sharePct = combined > 0 ? (row.implied_value_usd / combined) * 100 : 0;
+    const cat = categoryRankOf.get(row.slug) ?? { rank: 1, size: 1 };
+    const proto = index.get(row.slug)!;
+    return {
+      rank: row.rank,
+      slug: row.slug,
+      name: row.name,
+      category: row.category,
+      chains: row.chains,
+      tvl_usd: row.tvl_usd,
+      change_7d: row.change_7d,
+      listed_at: row.listed_at,
+      age_days: row.age_days,
+      implied_value_usd: row.implied_value_usd,
+      base_value_usd: Math.round(row.tvl_usd * row.model.base_multiple),
+      growth_multiplier: row.model.growth_multiplier,
+      maturity_multiplier: row.model.maturity_multiplier,
+      breadth_multiplier: row.model.breadth_multiplier,
+      watchlist: row.watchlist,
+      farm_steps: row.farm_steps,
+      share_pct: Math.round(sharePct * 100) / 100,
+      implied_per_tvl: row.tvl_usd > 0 ? Math.round((row.implied_value_usd / row.tvl_usd) * 1000) / 1000 : 0,
+      category_rank: cat.rank,
+      category_size: cat.size,
+      tvl_percentile: percentileOf(row.tvl_usd),
+      thesis: thesisFor(row, sharePct, cat.rank, cat.size),
+      flags: flagsFor(row),
+      farm: farmTotals(proto, row.age_days),
+    };
+  });
+  const categories: CategoryStat[] = [...byCategory.entries()]
+    .map(([category, list]) => {
+      const sum = list.reduce((n, r) => n + r.implied_value_usd, 0);
+      return {
+        category,
+        rows: list.length,
+        watchlist_rows: list.filter((r) => r.watchlist).length,
+        combined_implied_usd: sum,
+        median_implied_usd: Math.round(median(list.map((r) => r.implied_value_usd)) ?? 0),
+        combined_tvl_usd: list.reduce((n, r) => n + r.tvl_usd, 0),
+        share_pct: combined > 0 ? Math.round((sum / combined) * 10000) / 100 : 0,
+        top_slug: list[0]!.slug,
+        top_name: list[0]!.name,
+        top_implied_usd: list[0]!.implied_value_usd,
+      };
+    })
+    .sort((a, b) => b.combined_implied_usd - a.combined_implied_usd || (a.category < b.category ? -1 : 1));
+  const chainMap = new Map<string, ChainStat>();
+  for (const r of board) {
+    for (const chain of r.chains) {
+      const stat = chainMap.get(chain) ?? { chain, rows: 0, combined_implied_usd: 0 };
+      stat.rows += 1;
+      stat.combined_implied_usd += r.implied_value_usd;
+      chainMap.set(chain, stat);
+    }
+  }
+  const chains = [...chainMap.values()].sort((a, b) => b.rows - a.rows || b.combined_implied_usd - a.combined_implied_usd || (a.chain < b.chain ? -1 : 1));
+  const ages = board.map((r) => r.age_days).filter((a): a is number => a !== null);
+  const top10 = rows.slice(0, 10);
+  const stats: RadarStats = {
+    universe_size: snapshot.protocols.length,
+    combined_implied_usd: combined,
+    combined_tvl_usd: board.reduce((n, r) => n + r.tvl_usd, 0),
+    median_implied_usd: Math.round(median(board.map((r) => r.implied_value_usd)) ?? 0),
+    mean_implied_usd: board.length > 0 ? Math.round(combined / board.length) : 0,
+    top10_share_pct: combined > 0 ? Math.round((top10.reduce((n, r) => n + r.implied_value_usd, 0) / combined) * 1000) / 10 : 0,
+    top40_share_pct: combined > 0 ? Math.round((rows.slice(0, 40).reduce((n, r) => n + r.implied_value_usd, 0) / combined) * 1000) / 10 : 0,
+    watchlist_combined_usd: board.filter((r) => r.watchlist).reduce((n, r) => n + r.implied_value_usd, 0),
+    early_combined_usd: board.filter((r) => !r.watchlist).reduce((n, r) => n + r.implied_value_usd, 0),
+    category_count: categories.length,
+    chain_count: chains.length,
+    growing_rows: board.filter((r) => r.change_7d !== null && r.change_7d > 0).length,
+    shrinking_rows: board.filter((r) => r.change_7d !== null && r.change_7d < 0).length,
+    unreported_growth_rows: board.filter((r) => r.change_7d === null).length,
+    median_age_days: median(ages) === null ? null : Math.round(median(ages)!),
+    oldest_age_days: ages.length > 0 ? Math.max(...ages) : null,
+    farm_steps_total: rows.reduce((n, r) => n + r.farm_steps.length, 0),
+    farm_top10_capital_usd: top10.reduce((n, r) => n + r.farm.capital_usd, 0),
+    farm_top10_gas_usd: Math.round(top10.reduce((n, r) => n + r.farm.gas_budget_usd, 0) * 100) / 100,
+    live_combined_mcap_usd: live.reduce((n, r) => n + (r.mcap_usd ?? 0), 0),
+    live_median_mcap_per_tvl: median(live.map((r) => r.mcap_per_tvl).filter((v): v is number => v !== null)),
+    categories,
+    chains,
+  };
   const radar: RadarData = {
     as_of: snapshot.as_of,
     source: snapshot.source,
@@ -499,8 +721,9 @@ export function buildRadar(snapshot: Snapshot, model: ModelConstants = MODEL): {
     board_size: board.length,
     early_size: early,
     live_size: live.length,
-    rows: board.map(radarRow),
+    rows,
     live,
+    stats,
   };
   return { board, radar };
 }
